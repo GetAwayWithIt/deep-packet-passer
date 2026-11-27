@@ -30,7 +30,18 @@ func main() {
 	flag.StringVar(&c.Sahte, "sahte", d.Sahte, "gerçek paketten önce sahte ClientHello gönder, virgülle: ttl, seq, chksum")
 	flag.IntVar(&c.TTL, "ttl", d.TTL, "sahte 'ttl' paketinin TTL değeri (DPI'a ulaşıp sunucuya ulaşmamalı)")
 	sure := flag.Duration("sure", 0, "bu kadar süre sonra kendiliğinden kapan (ör. 60s); test için")
+	oto := flag.Bool("oto", false, "hazır yöntemleri deneyip bu operatörde çalışanı bul, sonra onunla başla")
 	flag.Parse()
+
+	if *oto {
+		i, err := autoDetect(c, func(s string) { fmt.Println(s) })
+		if err != nil {
+			log.Fatal(err)
+		}
+		p := presets[i]
+		fmt.Printf("Bulundu: %s  (bayraklar: -bol %s -sahte %q -ttl %d -ters=%v)\n", p.Name, p.Bol, p.Sahte, p.TTL, p.Ters)
+		c = p.apply(c)
+	}
 
 	e, err := startEngine(c, func(s string) { fmt.Println(s) })
 	if err != nil {
