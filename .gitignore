@@ -1,0 +1,7 @@
+bin/
+third_party/
+*.exe
+*.exe~
+CLAUDE.md
+GEMINI.md
+AGENTS.md
