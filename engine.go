@@ -143,6 +143,12 @@ func (e *Engine) loop() {
 		var host string
 		if ok {
 			points, host = e.spec.splitPoints(p.payload())
+			if len(points) > 0 && skipHost(host) {
+				points = nil
+				if e.cfg.Ayrinti {
+					e.out(fmt.Sprintf("%-40s dokunulmadı (liste)", host))
+				}
+			}
 		}
 		if len(points) == 0 {
 			if err := wdSend(e.h, pkt, &addr); err != nil {

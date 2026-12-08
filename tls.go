@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"math/rand/v2"
+	"strings"
 )
 
 // findSNI, TLS ClientHello içindeki sunucu adının (SNI) başlangıcını ve uzunluğunu bulur.
@@ -88,4 +89,20 @@ func fakePayload(real []byte) []byte {
 		copy(f[off+n-4:], ".com")
 	}
 	return f
+}
+
+// skipList, ClientHello'su bölünmeyen alan adları. Türkiye'de devlet ve
+// üniversite siteleri engellenmiyor; bazılarının önündeki güvenlik cihazı
+// (ör. yokatlas.yok.gov.tr) bölünmüş ClientHello'yu "protocol version"
+// uyarısıyla reddediyor.
+var skipList = []string{"gov.tr", "edu.tr"}
+
+func skipHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, s := range skipList {
+		if host == s || strings.HasSuffix(host, "."+s) {
+			return true
+		}
+	}
+	return false
 }
