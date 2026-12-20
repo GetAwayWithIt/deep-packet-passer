@@ -31,12 +31,27 @@ func main() {
 	flag.IntVar(&c.TTL, "ttl", d.TTL, "sahte 'ttl' paketinin TTL değeri (DPI'a ulaşıp sunucuya ulaşmamalı)")
 	sure := flag.Duration("sure", 0, "bu kadar süre sonra kendiliğinden kapan (ör. 60s); test için")
 	oto := flag.Bool("oto", false, "hazır yöntemleri deneyip bu operatörde çalışanı bul, sonra onunla başla")
+	hepsi := flag.Bool("hepsi", false, "bütün hazır yöntemleri deneyip rapor ver, en uygunuyla başla (DoH açılır)")
 	flag.Parse()
 
-	if *oto {
-		i, err := autoDetect(c, func(s string) { fmt.Println(s) })
+	if *hepsi {
+		i, err := autoDetectAll(c, func(s string) { fmt.Println(s) })
 		if err != nil {
 			log.Fatal(err)
+		}
+		if c.DoH == "" {
+			c.DoH = defaultConfig().DoH
+		}
+		fmt.Println("Seçilen:", presets[i].Name)
+		c = presets[i].apply(c)
+	} else if *oto {
+		i, needDoH, err := autoDetect(c, func(s string) { fmt.Println(s) })
+		if err != nil {
+			log.Fatal(err)
+		}
+		if needDoH && c.DoH == "" {
+			c.DoH = defaultConfig().DoH
+			fmt.Println("DNS engeli var, DoH açıldı.")
 		}
 		p := presets[i]
 		fmt.Printf("Bulundu: %s  (bayraklar: -bol %s -sahte %q -ttl %d -ters=%v)\n", p.Name, p.Bol, p.Sahte, p.TTL, p.Ters)

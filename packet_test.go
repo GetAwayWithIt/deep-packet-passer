@@ -111,3 +111,29 @@ func TestParseSplitSpec(t *testing.T) {
 		t.Fatal("hatalı girdi kabul edildi")
 	}
 }
+
+func TestParseSplitSpecEmpty(t *testing.T) {
+	sp, err := parseSplitSpec("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pts, _ := sp.splitPoints(make([]byte, 200)); len(pts) != 0 {
+		t.Fatalf("boş bölme ayarı paketi bölmemeli, kesim noktaları: %v", pts)
+	}
+}
+
+func TestSkipHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"yokatlas.yok.gov.tr": true,
+		"WWW.TURKIYE.GOV.TR.": true,
+		"deu.edu.tr":          true,
+		"gov.tr":              true,
+		"discord.com":         false,
+		"notgov.tr":           false,
+		"":                    false,
+	} {
+		if got := skipHost(host); got != want {
+			t.Errorf("skipHost(%q) = %v, istenen %v", host, got, want)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -38,7 +39,12 @@ var presets = []Preset{
 	{"2. bayttan bölme + bozuk checksum", "2,sni", false, "chksum", 4},
 	{"Bölme + yanlış sıra numarası", "1,sni", false, "seq", 4},
 	{"Sadece bölme (sahte paket yok)", "1,sni", false, "", 4},
+	// Sona eklendi ki ayar.json'daki eski numaralar kaymasın.
+	{"Sadece DNS (DoH), bölme yok", "", false, "", 4},
 }
+
+// dnsOnlyPreset: engel sadece DNS'teyse (SNI'ye bakılmıyorsa) seçilen yöntem.
+var dnsOnlyPreset = len(presets) - 1
 
 func (p Preset) apply(c Config) Config {
 	c.Bol, c.Ters, c.Sahte, c.TTL = p.Bol, p.Ters, p.Sahte, p.TTL
@@ -131,42 +137,160 @@ func probeAll(targets []probeTarget) error {
 	return first
 }
 
-// autoDetect, çalışan ilk hazır yöntemi bulur. Motor kapalıyken çağrılmalı.
-// Dönen index presets içindeki sıradır; engel yoksa ilk yöntem önerilir.
-func autoDetect(base Config, out func(string)) (int, error) {
-	dohURL := base.DoH
-	if dohURL == "" {
-		dohURL = defaultConfig().DoH
+// probeHost, adresi sistem DNS'iyle (yani çalışıyorsa DPP'nin DoH'u üzerinden) çözüp
+// gerçek bir HTTPS isteği yapar: tarayıcının yaşadığının aynısı.
+func probeHost(host string, timeout time.Duration) error {
+	if curl, err := exec.LookPath("curl.exe"); err == nil {
+		cmd := exec.Command(curl, "-s", "-o", "NUL", "--max-time", strconv.Itoa(int(timeout.Seconds())), "https://"+host+"/")
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("curl: %w", err)
+		}
+		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: timeout}, "tcp", net.JoinHostPort(host, "443"), &tls.Config{ServerName: host})
+	if err != nil {
+		return err
+	}
+	return conn.Close()
+}
 
-	out("Test siteleri DoH ile çözülüyor...")
-	var blocked []probeTarget
+// autoDetectAll, her hazır yöntemi DoH açıkken tek tek dener ve hangi sitelerin açıldığını
+// raporlar. Bütün siteleri açanlar içinden en az müdahale edeni seçer ("Sadece DNS"
+// yetiyorsa o, yoksa listedeki ilk tam başarılı). Motor kapalıyken çağrılmalı.
+func autoDetectAll(base Config, out func(string)) (int, error) {
+	if base.DoH == "" {
+		base.DoH = defaultConfig().DoH
+		out("Not: testler DoH açıkken yapılıyor.")
+	}
+	out("Bypass olmadan deneniyor...")
+	flushDNS()
+	var targets []string
 	for _, h := range probeHosts {
-		ip, err := resolveDoH(ctx, dohURL, h)
-		if err != nil {
-			out(fmt.Sprintf("  %s çözülemedi: %v", h, err))
-			continue
-		}
-		if err := probe(ip, h, 4*time.Second); err != nil {
-			out(fmt.Sprintf("  %s engelli görünüyor", h))
-			blocked = append(blocked, probeTarget{h, ip})
-		} else {
+		if probeHost(h, 4*time.Second) == nil {
 			out(fmt.Sprintf("  %s zaten açılıyor", h))
+		} else {
+			out(fmt.Sprintf("  %s açılmıyor", h))
+			targets = append(targets, h)
 		}
 	}
-	if len(blocked) == 0 {
-		return 0, errors.New("test sitelerinin hiçbiri engelli değil ya da DoH'a ulaşılamadı; varsayılan yöntem bırakıldı")
+	if len(targets) == 0 {
+		return 0, errors.New("test sitelerinin hiçbiri engelli değil; denenecek bir şey yok")
 	}
 
+	out(fmt.Sprintf("%d yöntem deneniyor (her biri birkaç saniye)...", len(presets)))
+	okCount := make([]int, len(presets))
 	for i, p := range presets {
-		out(fmt.Sprintf("Deneniyor (%d/%d): %s", i+1, len(presets), p.Name))
 		cfg := p.apply(base)
 		cfg.Ayrinti = false
 		e, err := startEngine(cfg, func(string) {})
 		if err != nil {
 			return -1, err
+		}
+		time.Sleep(500 * time.Millisecond) // filtreler otursun (motor açılışta DNS önbelleğini temizler)
+		var failed []string
+		for _, h := range targets {
+			err := probeHost(h, 5*time.Second)
+			if err != nil { // tek bir şanssız bağlantı yüzünden eleme
+				err = probeHost(h, 5*time.Second)
+			}
+			if err == nil {
+				okCount[i]++
+			} else {
+				failed = append(failed, h)
+			}
+		}
+		e.Stop()
+		line := fmt.Sprintf("  %d/%d  %s", okCount[i], len(targets), p.Name)
+		if len(failed) > 0 && okCount[i] > 0 {
+			line += fmt.Sprintf("  (açılmayan: %s)", strings.Join(failed, ", "))
+		}
+		if okCount[i] == len(targets) {
+			line += "  ✓"
+		}
+		out(line)
+	}
+	flushDNS()
+
+	best := -1
+	if okCount[dnsOnlyPreset] == len(targets) {
+		best = dnsOnlyPreset
+	} else {
+		for i, n := range okCount {
+			if n == len(targets) {
+				best = i
+				break
+			}
+		}
+	}
+	if best < 0 {
+		return -1, errors.New("hiçbir yöntem bütün siteleri açamadı (yukarıdaki listeye bak). IP engeli olabilir; o durumda VPN gerekir")
+	}
+	return best, nil
+}
+
+// autoDetect, çalışan ilk hazır yöntemi bulur. Motor kapalıyken çağrılmalı.
+// Dönen index presets içindeki sıradır; engel yoksa ilk yöntem önerilir.
+//
+// needDoH true dönerse engelin bir kısmı DNS'tedir; seçilen yöntem DoH açıkken çalışır.
+func autoDetect(base Config, out func(string)) (idx int, needDoH bool, err error) {
+	dohURL := base.DoH
+	if dohURL == "" {
+		dohURL = defaultConfig().DoH
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	out("Test siteleri önce sistem DNS'i, sonra DoH ile deneniyor...")
+	var blocked []probeTarget
+	dnsBlocked := 0
+	for _, h := range probeHosts {
+		// 1) Sistem DNS'i + doğrudan bağlantı: açılıyorsa bu site engelli değil.
+		sysCtx, sysCancel := context.WithTimeout(ctx, 3*time.Second)
+		addrs, sysErr := net.DefaultResolver.LookupIP(sysCtx, "ip4", h)
+		sysCancel()
+		if sysErr == nil && len(addrs) > 0 && probe(addrs[0].String(), h, 4*time.Second) == nil {
+			out(fmt.Sprintf("  %s zaten açılıyor", h))
+			continue
+		}
+		// 2) DoH ile doğru adres: açılıyorsa engel sadece DNS'te.
+		ip, err := resolveDoH(ctx, dohURL, h)
+		if err != nil {
+			out(fmt.Sprintf("  %s DoH ile çözülemedi: %v", h, err))
+			continue
+		}
+		if err := probe(ip, h, 4*time.Second); err == nil {
+			out(fmt.Sprintf("  %s: engel sadece DNS'te (doğru adresle açılıyor)", h))
+			dnsBlocked++
+			continue
+		}
+		// 3) Doğru adresle de açılmıyor: SNI/DPI engeli.
+		out(fmt.Sprintf("  %s: SNI engeli var", h))
+		blocked = append(blocked, probeTarget{h, ip})
+		if sysErr != nil || len(addrs) == 0 {
+			dnsBlocked++
+		}
+	}
+	needDoH = dnsBlocked > 0
+	if len(blocked) == 0 {
+		if needDoH {
+			out("  SNI engeli yok, DoH tek başına yetiyor.")
+			return dnsOnlyPreset, true, nil
+		}
+		return 0, false, errors.New("test sitelerinin hiçbiri engelli değil ya da DoH'a ulaşılamadı; varsayılan yöntem bırakıldı")
+	}
+	needDoH = true // SNI testleri DoH adresleriyle yapıldı; güvenli taraf: DoH açık kalsın
+
+	for i, p := range presets {
+		if i == dnsOnlyPreset {
+			continue // SNI engelinde işe yaramaz
+		}
+		out(fmt.Sprintf("Deneniyor (%d/%d): %s", i+1, len(presets)-1, p.Name))
+		cfg := p.apply(base)
+		cfg.Ayrinti = false
+		e, err := startEngine(cfg, func(string) {})
+		if err != nil {
+			return -1, false, err
 		}
 		time.Sleep(500 * time.Millisecond) // filtreler otursun
 		err = probeAll(blocked)
@@ -177,11 +301,11 @@ func autoDetect(base Config, out func(string)) (int, error) {
 		e.Stop()
 		if err == nil {
 			out("  ÇALIŞIYOR ✓")
-			return i, nil
+			return i, needDoH, nil
 		}
 		out(fmt.Sprintf("  olmadı (%v)", err))
 	}
-	return -1, errors.New("hiçbir yöntem çalışmadı. Operatörün başka bir engelleme kullanıyor olabilir (IP engeli gibi); bu durumda VPN gerekir")
+	return -1, false, errors.New("hiçbir yöntem çalışmadı. Operatörün başka bir engelleme kullanıyor olabilir (IP engeli gibi); bu durumda VPN gerekir")
 }
 
 // Ayarlar %APPDATA%\DeepPacketPasser\ayar.json içinde saklanır.

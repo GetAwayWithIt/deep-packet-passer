@@ -128,6 +128,7 @@ const (
 	idLog     = 6
 	idStatus  = 7
 	idAuto    = 8
+	idAutoAll = 9
 	idTimer   = 1
 
 	menuShow   = 101
@@ -224,18 +225,18 @@ func copyUTF16(dst []uint16, s string) {
 }
 
 type ui struct {
-	hwnd, toggle, auto, doh, quic, verbose, preset, logBox, status uintptr
-	font, bigFont                                                  uintptr
-	iconOn, iconOff, bigIconOn, bigIconOff                         uintptr
-	dpi                                                            int32
-	engine                                                         *Engine
-	busy                                                           bool
-	statusColor                                                    uintptr
-	trayHintShown                                                  bool
-	tip                                                            string
-	taskbarCreated                                                 uintptr
-	events                                                         chan func() // arka plandan UI iş parçacığına
-	logs                                                           chan string
+	hwnd, toggle, auto, autoAll, doh, quic, verbose, preset, logBox, status uintptr
+	font, bigFont                                                           uintptr
+	iconOn, iconOff, bigIconOn, bigIconOff                                  uintptr
+	dpi                                                                     int32
+	engine                                                                  *Engine
+	busy                                                                    bool
+	statusColor                                                             uintptr
+	trayHintShown                                                           bool
+	tip                                                                     string
+	taskbarCreated                                                          uintptr
+	events                                                                  chan func() // arka plandan UI iş parçacığına
+	logs                                                                    chan string
 }
 
 var app = &ui{events: make(chan func(), 16), logs: make(chan string, 2000)}
@@ -418,7 +419,8 @@ func (a *ui) create() {
 		send(a.preset, cbAddString, 0, up(p.Name))
 	}
 	send(a.preset, cbSetCurSel, uintptr(s.Preset), 0)
-	a.auto = a.control("BUTTON", "Otomatik ayar bul (başka operatörler için)", wsTabStop, 0, 20, 164, 400, 30, idAuto)
+	a.auto = a.control("BUTTON", "Otomatik ayar bul", wsTabStop, 0, 20, 164, 196, 30, idAuto)
+	a.autoAll = a.control("BUTTON", "Hepsini dene (rapor)", wsTabStop, 0, 224, 164, 196, 30, idAutoAll)
 
 	a.doh = a.control("BUTTON", "DNS'i şifreli çöz (Cloudflare DoH)", wsTabStop|bsAutoCheck, 0, 20, 204, 400, 22, idDoH)
 	a.quic = a.control("BUTTON", "QUIC'i engelle (tarayıcı TLS'e düşer)", wsTabStop|bsAutoCheck, 0, 20, 228, 400, 22, idQuic)
@@ -467,7 +469,7 @@ func (a *ui) save() {
 }
 
 func (a *ui) setOptionsEnabled(on bool) {
-	for _, h := range []uintptr{a.doh, a.quic, a.verbose, a.preset, a.auto} {
+	for _, h := range []uintptr{a.doh, a.quic, a.verbose, a.preset, a.auto, a.autoAll} {
 		pEnableWindow.Call(h, boolPtr(on))
 	}
 }
@@ -655,7 +657,7 @@ func (a *ui) onAuto() {
 	a.beginBusy("Ayar aranıyor (bir dakika sürebilir)...")
 	log.Println("Otomatik ayar başladı.")
 	go func() {
-		idx, err := autoDetect(base, func(s string) { log.Println(s) })
+		idx, needDoH, err := autoDetect(base, func(s string) { log.Println(s) })
 		a.events <- func() {
 			a.busy = false
 			pEnableWindow.Call(a.toggle, 1)
@@ -667,7 +669,42 @@ func (a *ui) onAuto() {
 				return
 			}
 			send(a.preset, cbSetCurSel, uintptr(idx), 0)
+			if needDoH && !a.checked(a.doh) {
+				send(a.doh, bmSetCheck, 1, 0)
+				log.Println("DNS engeli var, DoH açıldı.")
+			}
 			log.Println("Bulundu:", presets[idx].Name)
+			a.start()
+		}
+	}()
+}
+
+// onAutoAll, bütün yöntemleri deneyip raporlar, en uygununu seçip başlatır.
+func (a *ui) onAutoAll() {
+	if a.busy || a.engine != nil {
+		return
+	}
+	base := a.config()
+	a.beginBusy("Bütün yöntemler deneniyor (1-2 dakika)...")
+	log.Println("Hepsini dene başladı.")
+	go func() {
+		idx, err := autoDetectAll(base, func(s string) { log.Println(s) })
+		a.events <- func() {
+			a.busy = false
+			pEnableWindow.Call(a.toggle, 1)
+			a.setOptionsEnabled(true)
+			a.setState("Kapalı", colorOff)
+			if err != nil {
+				log.Println(err)
+				msgBox(err.Error(), 0x30)
+				return
+			}
+			send(a.preset, cbSetCurSel, uintptr(idx), 0)
+			if !a.checked(a.doh) {
+				send(a.doh, bmSetCheck, 1, 0)
+				log.Println("Testler DoH açıkken yapıldı, DoH açıldı.")
+			}
+			log.Println("Seçilen:", presets[idx].Name)
 			a.start()
 		}
 	}()
@@ -711,6 +748,9 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				return 0
 			case idAuto:
 				a.onAuto()
+				return 0
+			case idAutoAll:
+				a.onAutoAll()
 				return 0
 			}
 		}

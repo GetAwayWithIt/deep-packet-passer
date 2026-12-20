@@ -67,6 +67,9 @@ type splitSpec struct {
 
 func parseSplitSpec(s string) (splitSpec, error) {
 	var sp splitSpec
+	if strings.TrimSpace(s) == "" { // bölme yok (ör. sadece DoH): paketler olduğu gibi geçer
+		return sp, nil
+	}
 	for _, tok := range strings.Split(s, ",") {
 		tok = strings.TrimSpace(tok)
 		if tok == "sni" {
