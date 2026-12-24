@@ -16,10 +16,12 @@ Türk Telekom'da Discord ve Roblox ile test edildi.
 2. `DeepPacketPasser.exe` dosyasına çift tıkla, yönetici iznini onayla, **Başlat**'a bas.
 3. Tarayıcını tamamen kapatıp yeniden aç (kendi DNS önbelleği eski kayıtları tutuyor).
 
+Program açıkken de yöntem ve ayar değiştirebilirsin, kendini yeni ayarla yeniden başlatır.
+
 Pencereyi kapatınca program saatin yanındaki tepsiye iner ve çalışmaya devam eder. Simgeye çift tıklayınca pencere açılır, sağ tıklayınca Başlat/Durdur ve Çıkış seçenekleri çıkar. Yeşil simge açık, gri simge kapalı demek. Ayarlar `%APPDATA%\DeepPacketPasser\ayar.json` dosyasında saklanır.
 
 ### Başka operatörler
-Türk Telekom dışındaysan **Otomatik ayar bul** düğmesine bas. Program önce birkaç test sitesinin (discord.com, roblox.com, wattpad.com, imgur.com) engelli olup olmadığına bakar. Sonra hazır yöntemleri sırayla dener, engelli sitelere gerçekten bağlanabilen ilk yöntemi seçer ve başlatır. Hiçbir yöntem işe yaramazsa operatör büyük ihtimalle IP engeli kullanıyordur; o durumda VPN gerekir.
+Türk Telekom dışındaysan **Otomatik bul** düğmesine bas. Program önce birkaç test sitesinin (discord.com, roblox.com, wattpad.com, imgur.com) engelli olup olmadığına bakar. Sonra hazır yöntemleri sırayla dener, engelli sitelere gerçekten bağlanabilen ilk yöntemi seçer ve başlatır. Hiçbir yöntem işe yaramazsa operatör büyük ihtimalle IP engeli kullanıyordur; o durumda VPN gerekir.
 
 Komut satırı sürümü (yönetici terminalinde):
 
