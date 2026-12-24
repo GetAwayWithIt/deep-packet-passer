@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DeepPacketPasser</string>
+    <color name="zemin">#10151C</color>
+    <color name="kart">#1A222D</color>
+    <color name="yazi">#E8EDF3</color>
+    <color name="soluk">#93A1B3</color>
+    <color name="acik">#2FBF71</color>
+    <color name="kapali">#3A4656</color>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/zemin</item>
+        <item name="android:statusBarColor">@color/zemin</item>
+        <item name="android:navigationBarColor">@color/zemin</item>
+        <item name="android:colorAccent">@color/acik</item>
+        <item name="android:textColorPrimary">@color/yazi</item>
+        <item name="android:textColorSecondary">@color/soluk</item>
+    </style>
+    <style name="Dugme" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/kart</item>
+        <item name="android:textColor">@color/yazi</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+</resources>

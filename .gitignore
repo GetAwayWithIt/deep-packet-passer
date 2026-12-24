@@ -5,3 +5,6 @@ third_party/
 CLAUDE.md
 GEMINI.md
 AGENTS.md
+android/build/
+*.jks
+*.keystore

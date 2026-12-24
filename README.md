@@ -29,6 +29,17 @@ dpp.exe [-oto] [-bol 1,sni] [-sahte chksum|ttl|seq] [-ttl 5] [-ters] [-quic-enge
 
 `-oto`, otomatik ayarı komut satırından çalıştırır.
 
+## Android (deneme sürümü)
+Root gerekmez. Uygulama Android'in VPN arayüzünü kullanır ama uzak bir sunucuya bağlanmaz: seçtiğin uygulamaların trafiği telefonun içinde işlenip doğrudan siteye gider.
+
+1. `DeepPacketPasser.apk` dosyasını kur (Android 8+, 64 bit ARM).
+2. **Yöntemi otomatik bul** düğmesine bas, sonra **Başlat** ve VPN iznini onayla.
+3. **Uygulamalar** düğmesinden hangi uygulamaların DPP'den geçeceğini seç. Banka uygulamalarını seçmemek iyi olur.
+
+Sınırlar: root'suz ham paket gönderilemediği için bozuk checksum ve yanlış sıra numarası yöntemleri yok. Aynı anda başka bir VPN çalışamaz. Açıkken seçili uygulamalarda IPv6 kapalıdır.
+
+Derlemek için Android SDK, NDK ve JDK 17 ile `powershell -File android\build.ps1` (Gradle gerekmez), çıktı `bin\DeepPacketPasser.apk`.
+
 ## Derleme
 Go 1.27+ gerekli.
 
