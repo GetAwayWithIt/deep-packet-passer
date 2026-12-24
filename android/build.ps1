@@ -2,8 +2,8 @@
 # İmza: varsayılan debug anahtarı. Kendi anahtarın için:
 #   -Anahtar yol.jks -Takma ad   (şifre DPP_KS_PASS ortam değişkeninden okunur)
 param(
-    [string]$Surum = '0.1.0',
-    [int]$SurumKodu = 1,
+    [string]$Surum = '0.2.0',
+    [int]$SurumKodu = 2,
     [string]$Anahtar = "$env:USERPROFILE\.android\debug.keystore",
     [string]$Takma = 'androiddebugkey'
 )
